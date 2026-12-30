@@ -83,7 +83,7 @@ blockedit:
 	node editor/blocks/make_site.js;
 cmdline:
 	cd editor/cmdline;\
-	pkg package.json;\
+	npx --yes @yao-pkg/pkg package.json;\
 	sudo cp ../../build/dither /usr/local/bin
 cmdline_%:
 	cd editor/cmdline;\

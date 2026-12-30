@@ -33,7 +33,7 @@ run_c: to_c build/config.h
 cmdline:
 	powershell -Command "Start-Process powershell -Verb runAs -ArgumentList 'Add-MpPreference -ExclusionPath "$(LOCALAPPDATA)\dither\"'"
 	cd editor\cmdline
-	pkg package.json
+	npx --yes @yao-pkg/pkg package.json
 	copy ..\..\build\dither.exe "%LOCALAPPDATA%\Microsoft\WindowsApps\"
 to_js: ir
 	node src\to_js.js build\ir.dsm -o build\out.js
