@@ -51,6 +51,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install pkg (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: npm install -g @yao-pkg/pkg
+
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
