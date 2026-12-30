@@ -53,7 +53,7 @@ jobs:
 
       - name: Install pkg (Linux/macOS)
         if: runner.os != 'Windows'
-        run: npm install -g @yao-pkg/pkg
+        run: npm install -g @yao-pkg/pkg@5.16.0
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'

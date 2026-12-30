@@ -70,7 +70,7 @@ for f in examples/*.dh; do
 
   rc=0
   set +e
-  run_with_timeout "$TIMEOUT_SECS" "${RUNNER[@]}" "$DITHER" -x "$f" 2>&1 \
+  run_with_timeout "$TIMEOUT_SECS" ${RUNNER[@]+"${RUNNER[@]}"} "$DITHER" -x "$f" 2>&1 \
     | tee -a "$LOG_FILE"
   rc=${PIPESTATUS[0]}
   set -e

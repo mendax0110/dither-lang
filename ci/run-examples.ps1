@@ -53,7 +53,6 @@ foreach ($example in $examples) {
   $proc = Start-Process `
     -FilePath $dither `
     -ArgumentList @("-x", $example.FullName) `
-    -NoNewWindow `
     -PassThru `
     -RedirectStandardOutput $out `
     -RedirectStandardError $err
@@ -61,7 +60,7 @@ foreach ($example in $examples) {
   $timedOut = $false
   if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
     $timedOut = $true
-    try { $proc.Kill() } catch {}
+    try { $proc.Kill($true) } catch {}
   }
 
   if (Test-Path $out) {
