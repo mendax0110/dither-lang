@@ -15,5 +15,4 @@ char* regx_impl_replace(const char* str, const char* re, const char* rep);
 
 #endif
 
-#ifdef _WIN32
-#endif
+
