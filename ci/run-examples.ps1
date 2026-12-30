@@ -1,6 +1,7 @@
 #Requires -Version 5.1
 param(
   [int]$TimeoutSeconds = 60,
+  [int]$MaxLines = 200,
   [string]$LogDir = "ci-logs"
 )
 
@@ -21,20 +22,15 @@ function Write-Log([string]$msg) {
   Add-Content -Path $logFile -Value $msg
 }
 
-$candidates = @(
-  "build\dither.exe",
-  "build\vm.exe",
-  "build\dither",
-  "build\vm"
-)
+$candidates = @("build\dither.exe", "build\vm.exe", "build\dither", "build\vm")
 $dither = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $dither) {
   Write-Error "[examples] no dither binary found in build/"
   exit 1
 }
 
-Write-Log "[examples] using $dither (timeout ${TimeoutSeconds}s)"
-Write-Host "[examples] using $dither (timeout ${TimeoutSeconds}s)"
+Write-Log "[examples] using $dither (timeout ${TimeoutSeconds}s, max ${MaxLines} lines)"
+Write-Host "[examples] using $dither (timeout ${TimeoutSeconds}s, max ${MaxLines} lines)"
 
 $count = 0
 $failed = 0
@@ -42,7 +38,6 @@ $examples = Get-ChildItem -Path "examples" -Filter "*.dh" -File | Sort-Object Na
 
 foreach ($example in $examples) {
   $count++
-
   Write-Log "=== $($example.Name) ==="
   Write-Host "=== $($example.Name) ==="
 
@@ -64,10 +59,10 @@ foreach ($example in $examples) {
   }
 
   if (Test-Path $out) {
-    Get-Content $out | ForEach-Object { Write-Log $_ }
+    Get-Content $out -TotalCount $MaxLines | ForEach-Object { Write-Log $_ }
   }
   if (Test-Path $err) {
-    Get-Content $err | ForEach-Object { Write-Log $_ }
+    Get-Content $err -TotalCount $MaxLines | ForEach-Object { Write-Log $_ }
   }
 
   if ($timedOut) {
@@ -90,7 +85,5 @@ $summary = "[examples] ran $count example(s), $failed failure(s)"
 Write-Log $summary
 Write-Host $summary
 
-if ($failed -ne 0) {
-  exit 1
-}
+if ($failed -ne 0) { exit 1 }
 exit 0
