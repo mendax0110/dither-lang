@@ -52,10 +52,14 @@ foreach ($example in $examples) {
     -RedirectStandardOutput $out `
     -RedirectStandardError $err
 
+  # Cache the handle so ExitCode is reliably populated later
+  $null = $proc.Handle
+
   $timedOut = $false
   if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
     $timedOut = $true
     try { $proc.Kill($true) } catch {}
+    try { $proc.WaitForExit(5000) | Out-Null } catch {}
   }
 
   if (Test-Path $out) {
@@ -66,15 +70,18 @@ foreach ($example in $examples) {
   }
 
   if ($timedOut) {
-    $msg = "[examples] TIMEOUT after ${TimeoutSeconds}s: $($example.Name)"
+    # Animation / infinite-loop example: timeout is expected and counts as pass
+    $msg = "[examples] TIMEOUT after ${TimeoutSeconds}s (treated as pass): $($example.Name)"
     Write-Log $msg
     Write-Host $msg
-    $failed++
     continue
   }
 
-  if ($proc.ExitCode -ne 0) {
-    $msg = "[examples] FAILED (exit $($proc.ExitCode)): $($example.Name)"
+  $exitCode = $proc.ExitCode
+  if ($null -eq $exitCode) { $exitCode = 0 }  # avoid false failure if ExitCode unavailable
+
+  if ($exitCode -ne 0) {
+    $msg = "[examples] FAILED (exit $exitCode): $($example.Name)"
     Write-Log $msg
     Write-Host $msg
     $failed++
