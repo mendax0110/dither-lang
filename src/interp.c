@@ -2796,10 +2796,10 @@ void cast(term_t* a, term_t* b){
   }
 }
 
-double fadd(double a, double b){return a+b;}
-double fsub(double a, double b){return a-b;}
-double fmul(double a, double b){return a*b;}
-double fdiv(double a, double b){return a/b;}
+double dither_fadd(double a, double b){return a+b;}
+double dither_fsub(double a, double b){return a-b;}
+double dither_fmul(double a, double b){return a*b;}
+double dither_fdiv(double a, double b){return a/b;}
 
 #define MAKE_VEC_MATH(NAME,OP,FF) \
   vec_t* vec_math_ ## NAME (vec_t* u, vec_t* v){ \
@@ -2837,10 +2837,10 @@ double fdiv(double a, double b){return a/b;}
     return z; \
   }
 
-MAKE_VEC_MATH(add,+,fadd)
-MAKE_VEC_MATH(sub,-,fsub)
-MAKE_VEC_MATH(mul,*,fmul)
-MAKE_VEC_MATH(dvi,/,fdiv)
+MAKE_VEC_MATH(add,+,dither_fadd)
+MAKE_VEC_MATH(sub,-,dither_fsub)
+MAKE_VEC_MATH(mul,*,dither_fmul)
+MAKE_VEC_MATH(dvi,/,dither_fdiv)
 MAKE_VEC_MATH(mod,%,fmod)
 
 int vec_eq(vec_t* u, vec_t* v){
