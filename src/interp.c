@@ -1168,6 +1168,7 @@ map_t read_layout(FILE* fd){
       szi = 0;
     }
   }
+  free(sname.data);
   return layout;
 }
 
