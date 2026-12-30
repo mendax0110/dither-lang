@@ -1,0 +1,92 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'std/**'
+      - 'examples/**'
+      - 'build.sh'
+      - 'build.bat'
+      - 'Makefile'
+      - 'msvc.mak'
+      - 'ci/**'
+      - '.github/workflows/build-and-test.yml'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-and-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-latest
+            shell: bash
+            build_cmd: ./build.sh
+          - name: macos
+            os: macos-latest
+            shell: bash
+            build_cmd: ./build.sh
+          - name: windows
+            os: windows-latest
+            shell: cmd
+            build_cmd: build.bat
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang \
+            gcc \
+            make \
+            libcurl4-openssl-dev \
+            libgl1-mesa-dev \
+            libx11-dev \
+            libxext-dev \
+            xvfb
+
+      - name: Set up MSVC developer environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Build project
+        shell: ${{ matrix.shell }}
+        run: ${{ matrix.build_cmd }}
+
+      - name: Run examples (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: bash ci/run-examples.sh
+
+      - name: Run examples (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./ci/run-examples.ps1
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-and-test-${{ matrix.name }}
+          path: |
+            ci-logs/*.log
+          if-no-files-found: warn
+          retention-days: 7

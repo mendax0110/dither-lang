@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+LOG_DIR="${LOG_DIR:-ci-logs}"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/examples-${RUNNER_OS:-local}.log"
+: > "$LOG_FILE"
+
+TIMEOUT_SECS="${TIMEOUT_SECS:-60}"
+
+# Locate the CLI binary produced by build.sh
+if [[ -x "build/dither" ]]; then
+  DITHER="build/dither"
+elif [[ -x "build/vm" ]]; then
+  DITHER="build/vm"
+else
+  echo "[examples] no dither binary found in build/" >&2
+  exit 1
+fi
+
+echo "[examples] using $DITHER (timeout ${TIMEOUT_SECS}s)" | tee -a "$LOG_FILE"
+
+# GUI examples need a virtual display on Linux
+if [[ "${RUNNER_OS:-}" == "Linux" ]]; then
+  if command -v xvfb-run >/dev/null 2>&1; then
+    RUNNER=(xvfb-run -a)
+  else
+    echo "[examples] xvfb-run not available; GUI examples may fail" >&2
+    RUNNER=()
+  fi
+else
+  RUNNER=()
+fi
+
+run_with_timeout() {
+  local secs="$1"
+  shift
+
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$secs" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout "$secs" "$@"
+  else
+    # macOS fallback without coreutils
+    "$@" &
+    local pid=$!
+    (
+      sleep "$secs"
+      kill "$pid" 2>/dev/null
+    ) &
+    local killer=$!
+    local rc=0
+    wait "$pid" || rc=$?
+    kill "$killer" 2>/dev/null || true
+    return "$rc"
+  fi
+}
+
+failed=0
+count=0
+
+for f in examples/*.dh; do
+  [[ -e "$f" ]] || continue
+  count=$((count + 1))
+
+  echo "=== $f ===" | tee -a "$LOG_FILE"
+
+  rc=0
+  set +e
+  run_with_timeout "$TIMEOUT_SECS" "${RUNNER[@]}" "$DITHER" -x "$f" 2>&1 \
+    | tee -a "$LOG_FILE"
+  rc=${PIPESTATUS[0]}
+  set -e
+
+  if [[ "$rc" -eq 124 || "$rc" -eq 137 ]]; then
+    echo "[examples] TIMEOUT after ${TIMEOUT_SECS}s: $f" | tee -a "$LOG_FILE"
+    failed=$((failed + 1))
+  elif [[ "$rc" -ne 0 ]]; then
+    echo "[examples] FAILED (exit $rc): $f" | tee -a "$LOG_FILE"
+    failed=$((failed + 1))
+  fi
+done
+
+echo "[examples] ran $count example(s), $failed failure(s)" | tee -a "$LOG_FILE"
+
+if [[ "$failed" -ne 0 ]]; then
+  exit 1
+fi

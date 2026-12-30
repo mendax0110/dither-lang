@@ -1,0 +1,97 @@
+name: Sanitizers
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'std/**'
+      - 'ci/**'
+      - 'third_party/**'
+      - 'Makefile'
+      - 'msvc.mak'
+      - 'build.sh'
+      - 'build.bat'
+      - '.github/workflows/sanitizers.yml'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sanitizers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shellcheck:
+    name: shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+      - name: Lint CI shell scripts
+        run: shellcheck ci/*.sh
+
+  sanitizers:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-clang
+            os: ubuntu-latest
+            cc: clang
+            shell: bash
+            command: bash ci/run-sanitizers.sh
+          - name: macos-clang
+            os: macos-latest
+            cc: clang
+            shell: bash
+            command: bash ci/run-sanitizers.sh
+          - name: windows-msvc
+            os: windows-latest
+            shell: cmd
+            command: ci\run-sanitizers.bat
+
+    env:
+      CC: ${{ matrix.cc }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang \
+            libcurl4-openssl-dev \
+            libgl1-mesa-dev \
+            libx11-dev \
+            libxext-dev
+
+      - name: Set up MSVC developer environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Run sanitizer checks
+        shell: ${{ matrix.shell }}
+        run: ${{ matrix.command }}
+
+      - name: Upload sanitizer logs and binaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanitizer-${{ matrix.name }}
+          path: |
+            ci-logs/*.log
+            build/vm_asan*
+          if-no-files-found: warn
+          retention-days: 7
