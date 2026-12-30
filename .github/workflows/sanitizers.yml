@@ -41,6 +41,9 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     strategy:
       fail-fast: false
       matrix:
@@ -57,6 +60,7 @@ jobs:
             command: bash ci/run-sanitizers.sh
           - name: windows-msvc
             os: windows-latest
+            cc: ""
             shell: cmd
             command: ci\run-sanitizers.bat
 
@@ -82,7 +86,6 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Run sanitizer checks
-        shell: ${{ matrix.shell }}
         run: ${{ matrix.command }}
 
       - name: Upload sanitizer logs and binaries
