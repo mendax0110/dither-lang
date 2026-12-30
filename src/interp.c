@@ -1354,7 +1354,7 @@ void to_str_(int vart, void* u, str_t* s, int depth){
     for (int i = 0; i < v->ndim; i++){
       if (i)str_addch(s,'x');
       char n[50];
-      sprintf(n,"%d",v->dims[i]);
+      snprintf(n,sizeof(n),"%d",v->dims[i]);
       str_add(s,n);
     }
     str_addch(s,']');
@@ -1431,7 +1431,7 @@ void to_str_(int vart, void* u, str_t* s, int depth){
       str_addch(s,'}');
     }else{
       char cs[32];
-      sprintf(cs,"[object@%05lx]",((unsigned long)o) & 0xFFFFF);
+      snprintf(cs,sizeof(cs),"[object@%05lx]",((unsigned long)o) & 0xFFFFF);
       str_add(s,cs);
     }
   }else if (vart == VART_FUN){
@@ -1439,7 +1439,7 @@ void to_str_(int vart, void* u, str_t* s, int depth){
     if (!f) goto null_case;
     char cs[64];
     //sprintf(cs,"[func@%p->%p]",f,f->ptr);
-    sprintf(cs,"[func@%05lx->%05lx]",((unsigned long)f) & 0xFFFFF,((unsigned long)(f->ptr)) & 0xFFFFF);
+    snprintf(cs,sizeof(cs),"[func@%05lx->%05lx]",((unsigned long)f) & 0xFFFFF,((unsigned long)(f->ptr)) & 0xFFFFF);
     str_add(s,cs);
   }else if (vart == VART_UON){
     uon_t* v = (*((uon_t**)u));
@@ -2646,11 +2646,11 @@ void cast(term_t* a, term_t* b){
       }else if ((st0=(b->mode == TERM_NUMU)) || (st1=(b->mode == TERM_NUMI)) || b->mode == TERM_NUMF){
         char s[32];
         if (st0){
-          sprintf(s, "%" PRIu64, b->u.u);
+          snprintf(s, sizeof(s), "%" PRIu64, b->u.u);
         }else if (st1){
-          sprintf(s, "%" PRId64, b->u.i);
+          snprintf(s, sizeof(s), "%" PRId64, b->u.i);
         }else{
-          sprintf(s, "%f", b->u.f);
+          snprintf(s, sizeof(s), "%f", b->u.f);
         }
         int l = strlen(s);
         stn_t* sp = gc_alloc(sizeof(stn_t)+l+1);
