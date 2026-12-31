@@ -25,7 +25,7 @@ int main(int argc, char** argv){
       do_step = 1;
     }else if (strcmp(argv[i],"--arg")==0){
       c_arg = atoi(argv[++i]);
-      v_arg = (char**)malloc(sizeof(char*)*c_arg);
+      v_arg = c_arg > 0 ? malloc(sizeof(char*) * c_arg) : NULL;
       for (int j = 0; j < c_arg; j++){
         v_arg[j] = argv[++i];
       }
@@ -128,6 +128,7 @@ int main(int argc, char** argv){
     }
     global_exit();
     free_instrs(&instrs);
+    free(v_arg);
   }else{
     int npth = strlen(pth_tcp);
     char* host = strdup(pth_tcp);
@@ -271,5 +272,6 @@ int main(int argc, char** argv){
     frame = frame_end();
   }
   global_exit();
+  free(v_arg);
 }
 

@@ -424,6 +424,7 @@ opran_t* read_type(FILE* fd){
 
           }
         }
+        free(word.data);
         return (opran_t*)typ;
       }else{
         ign = 1;
@@ -628,13 +629,15 @@ opran_t* read_term(FILE* fd){
     double f;
     int r = parse_num_maybe(word->data,&i,&u,&f);
     if (r == 1){
-      
+      free(word->data);
       term->mode = TERM_NUMI;
       term->u.i = i;
     }else if (r == 2){
+      free(word->data);
       term->mode = TERM_NUMU;
       term->u.u = u;
     }else if (r == 3){
+      free(word->data);
       term->mode = TERM_NUMF;
       term->u.f = f;
     }
