@@ -78,9 +78,10 @@ jobs:
             clang \
             libcurl4-openssl-dev \
             libgl1-mesa-dev \
-                        libglew-dev \
+            libglew-dev \
             libx11-dev \
-            libxext-dev
+            libxext-dev \
+            xvfb
 
       - name: Set up MSVC developer environment
         if: runner.os == 'Windows'
