@@ -61,8 +61,8 @@ jobs:
           - name: windows-msvc
             os: windows-latest
             cc: ""
-            shell: cmd
-            command: ci\run-sanitizers.bat
+            shell: pwsh
+            command: ci\run-sanitizers.ps1
 
     env:
       CC: ${{ matrix.cc }}

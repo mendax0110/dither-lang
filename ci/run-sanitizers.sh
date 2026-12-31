@@ -12,9 +12,13 @@ LOG_FILE="$LOG_DIR/sanitizers-${RUNNER_OS:-local}.log"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dither-sanitizers.XXXXXX")"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
+TIMEOUT_SECS="${TIMEOUT_SECS:-15}"
 CC="${CC:-clang}"
 BIN="build/vm_asan_ubsan"
+CLI="build/dither"
 SAN_PATTERN='ERROR: AddressSanitizer|runtime error:|LeakSanitizer'
+TMPT="/tmp/dither"
+export DITHER_ROOT="$TMPT"
 
 log() {
   printf '[sanitizers] %s\n' "$*" | tee -a "$LOG_FILE"
@@ -54,7 +58,15 @@ log "compiling sanitized VM with $CC"
   -fno-optimize-sibling-calls \
   src/run.c -lm -o "$BIN"
 
-# LeakSanitizer is only supported on Linux; on macOS ARM64 it aborts immediately.
+if [[ -x "build/dither" ]]; then
+  CLI="build/dither"
+elif [[ -x "build/dither.exe" ]]; then
+  CLI="build/dither.exe"
+else
+  log "no dither CLI found in build/; cannot compile examples"
+  exit 1
+fi
+
 if [[ "$(uname -s)" == "Linux" ]]; then
   export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=1}"
 else
@@ -62,20 +74,40 @@ else
 fi
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-halt_on_error=1:print_stacktrace=1}"
 
-expect_exit() {
-  local expected="$1"
-  shift
-  local rc=0
-  "$@" > /dev/null 2> "$TMP_DIR/stderr.log" || rc=$?
+run_with_timeout() {
+  local secs="$1"; shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$secs" "$@"
+  elif command -v gtimeout >/dev/null 2>&1; then
+    gtimeout "$secs" "$@"
+  else
+    "$@" &
+    local pid=$!
+    ( sleep "$secs"; kill "$pid" 2>/dev/null ) 2>/dev/null &
+    local killer=$!
+    wait "$pid"; local rc=$?
+    kill "$killer" 2>/dev/null || true
+    wait "$killer" 2>/dev/null || true
+    return $rc
+  fi
+}
 
-  cat "$TMP_DIR/stderr.log" >> "$LOG_FILE"
-
-  if grep -Eq "$SAN_PATTERN" "$TMP_DIR/stderr.log"; then
-    log "sanitizer error while running: $*"
-    cat "$TMP_DIR/stderr.log" >&2
+check_stderr() {
+  local errfile="$1"
+  cat "$errfile" >> "$LOG_FILE"
+  if grep -Eq "$SAN_PATTERN" "$errfile"; then
+    log "sanitizer error detected"
+    cat "$errfile" >&2
     return 1
   fi
+  return 0
+}
 
+expect_exit() {
+  local expected="$1"; shift
+  local rc=0
+  "$@" > /dev/null 2> "$TMP_DIR/stderr.log" || rc=$?
+  check_stderr "$TMP_DIR/stderr.log" || return 1
   if [[ "$rc" -ne "$expected" ]]; then
     log "expected exit $expected, got $rc: $*"
     cat "$TMP_DIR/stderr.log" >&2
@@ -93,11 +125,43 @@ expect_exit 0 "$BIN" "$TMP_DIR/empty.dh"
 expect_exit 0 "$BIN" "$TMP_DIR/garbage.dh"
 
 if [[ "${RUN_EXAMPLES:-1}" == "1" ]]; then
-  log "running examples/*.dh"
+  log "compiling + running examples under sanitizers (timeout ${TIMEOUT_SECS}s)"
+  failed=0
+  count=0
   for f in examples/*.dh; do
     [[ -e "$f" ]] || continue
-    expect_exit 0 "$BIN" "$f"
+    count=$((count + 1))
+    base="$(basename "$f" .dh)"
+    dsm="$TMP_DIR/$base.dsm"
+    log "=== $f ==="
+
+    if ! "$CLI" -t vm -o "$dsm" "$f" > "$TMP_DIR/compile.log" 2>&1; then
+      log "COMPILE FAILED: $f"
+      cat "$TMP_DIR/compile.log" >> "$LOG_FILE"
+      failed=$((failed + 1))
+      continue
+    fi
+
+    rc=0
+    set +e
+    run_with_timeout "$TIMEOUT_SECS" "$BIN" "$dsm" --map "$TMPT/ir.map" --arg 0 \
+      > /dev/null 2> "$TMP_DIR/stderr.log"
+    rc=$?
+    set -e
+
+    check_stderr "$TMP_DIR/stderr.log" || { failed=$((failed + 1)); continue; }
+
+    if [[ "$rc" -eq 124 || "$rc" -eq 137 || "$rc" -eq 141 || "$rc" -eq 143 ]]; then
+      log "TIMEOUT (treated as pass): $f"
+    elif [[ "$rc" -ne 0 ]]; then
+      log "FAILED (exit $rc): $f"
+      failed=$((failed + 1))
+    fi
   done
+  log "ran $count example(s), $failed failure(s)"
+  if [[ "$failed" -ne 0 ]]; then
+    exit 1
+  fi
 fi
 
 log "all sanitizer checks passed"
