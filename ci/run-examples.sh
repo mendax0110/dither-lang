@@ -13,14 +13,14 @@ TIMEOUT_SECS="${TIMEOUT_SECS:-15}"
 MAX_BYTES="${MAX_BYTES:-200000}"
 TAIL_LINES="${TAIL_LINES:-200}"
 
-if [[ -x "build/dither" ]]; then
-  DITHER="build/dither"
-elif [[ -x "build/dither.exe" ]]; then
-  DITHER="build/dither.exe"
-elif [[ -x "build/vm" ]]; then
+if [[ -x "build/vm" ]]; then
   DITHER="build/vm"
 elif [[ -x "build/vm.exe" ]]; then
   DITHER="build/vm.exe"
+elif [[ -x "build/dither" ]]; then
+  DITHER="build/dither"
+elif [[ -x "build/dither.exe" ]]; then
+  DITHER="build/dither.exe"
 else
   echo "[examples] no dither binary found in build/" >&2
   exit 1

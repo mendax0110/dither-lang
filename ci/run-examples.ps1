@@ -22,7 +22,7 @@ function Write-Log([string]$msg) {
   Add-Content -Path $logFile -Value $msg
 }
 
-$candidates = @("build\dither.exe", "build\vm.exe", "build\dither", "build\vm")
+$candidates = @("build\vm.exe", "build\vm", "build\dither.exe", "build\dither")
 $dither = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $dither) {
   Write-Error "[examples] no dither binary found in build/"
