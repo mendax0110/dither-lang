@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 param(
-  [int]$TimeoutSeconds = 60,
+  [int]$TimeoutSeconds = 15,
   [int]$MaxLines = 200,
   [string]$LogDir = "ci-logs"
 )
@@ -41,36 +41,47 @@ foreach ($example in $examples) {
   Write-Log "=== $($example.Name) ==="
   Write-Host "=== $($example.Name) ==="
 
-  $out = Join-Path $env:TEMP "dither-out.log"
-  $err = Join-Path $env:TEMP "dither-err.log"
-  Remove-Item $out, $err -ErrorAction SilentlyContinue
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $dither
+  $psi.Arguments = "-x `"$($example.FullName)`""
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.CreateNoWindow = $true
 
-  $proc = Start-Process `
-    -FilePath $dither `
-    -ArgumentList @("-x", $example.FullName) `
-    -PassThru `
-    -RedirectStandardOutput $out `
-    -RedirectStandardError $err
+  $proc = New-Object System.Diagnostics.Process
+  $proc.StartInfo = $psi
+  $null = $proc.Start()
 
-  # Cache the handle so ExitCode is reliably populated later
-  $null = $proc.Handle
+  $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+  $stderrTask = $proc.StandardError.ReadToEndAsync()
 
   $timedOut = $false
   if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
     $timedOut = $true
-    try { $proc.Kill($true) } catch {}
+    try { $proc.Kill() } catch {}
     try { $proc.WaitForExit(5000) | Out-Null } catch {}
+  } else {
+    $proc.WaitForExit()
   }
 
-  if (Test-Path $out) {
-    Get-Content $out -TotalCount $MaxLines | ForEach-Object { Write-Log $_ }
-  }
-  if (Test-Path $err) {
-    Get-Content $err -TotalCount $MaxLines | ForEach-Object { Write-Log $_ }
-  }
+  $stdout = ""
+  $stderr = ""
+  try {
+    if ($stdoutTask.Wait(2000)) { $stdout = $stdoutTask.Result }
+  } catch {}
+  try {
+    if ($stderrTask.Wait(2000)) { $stderr = $stderrTask.Result }
+  } catch {}
+
+  # Write per-example log (bounded)
+  $exampleLog = Join-Path $LogDir ("example-{0}.log" -f $example.BaseName)
+  $lines = @()
+  if ($stdout) { $lines += ($stdout -split "`r?`n" | Select-Object -First $MaxLines) }
+  if ($stderr) { $lines += ($stderr -split "`r?`n" | Select-Object -First $MaxLines) }
+  Set-Content -Path $exampleLog -Value $lines
 
   if ($timedOut) {
-    # Animation / infinite-loop example: timeout is expected and counts as pass
     $msg = "[examples] TIMEOUT after ${TimeoutSeconds}s (treated as pass): $($example.Name)"
     Write-Log $msg
     Write-Host $msg
@@ -78,8 +89,6 @@ foreach ($example in $examples) {
   }
 
   $exitCode = $proc.ExitCode
-  if ($null -eq $exitCode) { $exitCode = 0 }  # avoid false failure if ExitCode unavailable
-
   if ($exitCode -ne 0) {
     $msg = "[examples] FAILED (exit $exitCode): $($example.Name)"
     Write-Log $msg
