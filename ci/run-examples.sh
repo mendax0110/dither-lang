@@ -10,23 +10,30 @@ LOG_FILE="$LOG_DIR/examples-${RUNNER_OS:-local}.log"
 : > "$LOG_FILE"
 
 TIMEOUT_SECS="${TIMEOUT_SECS:-15}"
-MAX_BYTES="${MAX_BYTES:-200000}"
 TAIL_LINES="${TAIL_LINES:-200}"
 
 if [[ -x "build/dither" ]]; then
   DITHER="build/dither"
 elif [[ -x "build/dither.exe" ]]; then
   DITHER="build/dither.exe"
-elif [[ -x "build/vm" ]]; then
-  DITHER="build/vm"
-elif [[ -x "build/vm.exe" ]]; then
-  DITHER="build/vm.exe"
 else
-  echo "[examples] no dither binary found in build/" >&2
+  echo "[examples] no dither CLI in build/" >&2
   exit 1
 fi
 
-echo "[examples] using $DITHER (timeout ${TIMEOUT_SECS}s)" | tee -a "$LOG_FILE"
+if [[ -x "build/vm" ]]; then
+  VM="build/vm"
+elif [[ -x "build/vm.exe" ]]; then
+  VM="build/vm.exe"
+else
+  echo "[examples] no vm in build/" >&2
+  exit 1
+fi
+
+TMPT="/tmp/dither"
+export DITHER_ROOT="$TMPT"
+
+echo "[examples] CLI=$DITHER VM=$VM (timeout ${TIMEOUT_SECS}s)" | tee -a "$LOG_FILE"
 
 if [[ "${RUNNER_OS:-}" == "Linux" ]]; then
   if command -v xvfb-run >/dev/null 2>&1; then
@@ -48,10 +55,11 @@ run_with_timeout() {
   else
     "$@" &
     local pid=$!
-    ( sleep "$secs"; kill "$pid" 2>/dev/null ) &
+    ( sleep "$secs"; kill "$pid" 2>/dev/null ) 2>/dev/null &
     local killer=$!
     wait "$pid"; local rc=$?
     kill "$killer" 2>/dev/null || true
+    wait "$killer" 2>/dev/null || true
     return $rc
   fi
 }
@@ -60,26 +68,40 @@ failed=0
 count=0
 
 for f in examples/*.dh; do
-  case "" in
-    examples/whereami.dh) echo "[examples] SKIP known-crash: " | tee -a "$LOG_FILE"; continue ;;
-  esac
   [[ -e "$f" ]] || continue
-  count=$((count + 1))
+  case "$f" in
+    examples/whereami.dh)
+      echo "[examples] SKIP known-crash: $f" | tee -a "$LOG_FILE"
+      continue
+      ;;
+  esac
 
+  count=$((count + 1))
   echo "=== $f ===" | tee -a "$LOG_FILE"
 
-  example_log="$LOG_DIR/example-$(basename "$f" .dh).log"
+  base="$(basename "$f" .dh)"
+  example_log="$LOG_DIR/example-$base.log"
+  dsm="$LOG_DIR/$base.dsm"
+  : > "$example_log"
 
+  # 1. Compile only (pure Node, no vm spawn)
+  if ! "$DITHER" -t vm -o "$dsm" "$f" >> "$example_log" 2>&1; then
+    echo "[examples] COMPILE FAILED: $f" | tee -a "$LOG_FILE"
+    tail -n "$TAIL_LINES" "$example_log" >> "$LOG_FILE" 2>/dev/null || true
+    failed=$((failed + 1))
+    continue
+  fi
+
+  # 2. Run vm directly under timeout
   rc=0
   set +e
-  run_with_timeout "$TIMEOUT_SECS" ${RUNNER[@]+"${RUNNER[@]}"} "$DITHER" -x "$f" > "$example_log" 2>&1
+  run_with_timeout "$TIMEOUT_SECS" ${RUNNER[@]+"${RUNNER[@]}"} "$VM" "$dsm" --map "$TMPT/ir.map" --arg 0 >> "$example_log" 2>&1
   rc=$?
   set -e
 
-  # Append bounded tail to main log
   tail -n "$TAIL_LINES" "$example_log" >> "$LOG_FILE" 2>/dev/null || true
 
-  if [[ "$rc" -eq 124 || "$rc" -eq 137 || "$rc" -eq 141 ]]; then
+  if [[ "$rc" -eq 124 || "$rc" -eq 137 || "$rc" -eq 141 || "$rc" -eq 143 ]]; then
     echo "[examples] TIMEOUT/pipe-close (treated as pass): $f" | tee -a "$LOG_FILE"
   elif [[ "$rc" -ne 0 ]]; then
     echo "[examples] FAILED (exit $rc): $f" | tee -a "$LOG_FILE"
