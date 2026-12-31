@@ -54,7 +54,12 @@ log "compiling sanitized VM with $CC"
   -fno-optimize-sibling-calls \
   src/run.c -lm -o "$BIN"
 
-export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=1}"
+# LeakSanitizer is only supported on Linux; on macOS ARM64 it aborts immediately.
+if [[ "$(uname -s)" == "Linux" ]]; then
+  export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=1}"
+else
+  export ASAN_OPTIONS="${ASAN_OPTIONS:-halt_on_error=1}"
+fi
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-halt_on_error=1:print_stacktrace=1}"
 
 expect_exit() {
