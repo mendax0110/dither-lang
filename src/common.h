@@ -62,6 +62,7 @@ typedef struct list_st {
 typedef struct pair_st {
   char* key;
   void* val;
+  int key_len;
 } pair_t;
 
 ARR_DEF(pair_t)
@@ -348,8 +349,9 @@ void* map_addr_raw(map_t* m, void* s, int n, int nbytes, int is_lval){
   int k = map_hash_bk(s,n);
   if (m->slots[k].len){
     for (int i = 0; i < m->slots[k].len; i++){
-      if (!memcmp( m->slots[k].data[i].key, s, n)){
-        return m->slots[k].data[i].val;
+      pair_t* p = &m->slots[k].data[i];
+      if (p->key_len == n && !memcmp(p->key, s, n)){
+        return p->val;
       }
     }
   }
@@ -363,6 +365,7 @@ void* map_addr_raw(map_t* m, void* s, int n, int nbytes, int is_lval){
   kv.key = malloc(n+1);
   kv.key[n] = 0;
   kv.val = calloc(nbytes,1);
+  kv.key_len = n;
   memcpy(kv.key, s, n);
   ARR_PUSH(pair_t,m->slots[k],kv);
   m->len++;

@@ -22,7 +22,7 @@ namespace prim{
         n := .faces[i].length();
         for (j := 0; j < n; j++){
           mesh.indices.push(.faces[i][0]);
-          mesh.indices.push(.faces[i][j-1]);
+          mesh.indices.push(.faces[i][(j+n-1)%n]);
           mesh.indices.push(.faces[i][j]);
         }
       }

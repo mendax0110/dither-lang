@@ -207,7 +207,10 @@ int main(int argc, char** argv){
                 str_t s;
                 s.data = p.key;
                 s.len = strlen(p.key);
-                map_overwrite(m0,&s,p.val);
+                lost_t* old = (lost_t*)map_overwrite(m0,&s,p.val);
+                if (old){
+                  free_layout(old);
+                }
                 free(p.key);
               }
               free(m1->slots[k].data);

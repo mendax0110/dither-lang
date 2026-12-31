@@ -1214,23 +1214,37 @@ void read_srcmap(list_t* instrs, FILE* fd){
   ARR_INIT(uintptr_t, fmap);
 
   list_node_t* node = instrs->head;
-
   char c;
-  while ((c=fgetc(fd)) != EOF){
-    ungetc(c,fd);
+
+  while ((c = fgetc(fd)) != EOF){
+    ungetc(c, fd);
     loc_t* ll = read_srcmap_line(fd);
-    if (ll){
-      if (ll->pos == -1){
-        while (fmap.len <= ll->file){
-          ARR_PUSH(uintptr_t, fmap, NULL);
-        }
-        fmap.data[ll->file] = (uintptr_t)(ll->pth);
-      }else{
-        ll->pth = (char*)(fmap.data[ll->file]);
-        ((instr_t*)(node->data))->loc = ll;
-        node = node->next;
+
+    if (!ll) continue;
+
+    if (ll->pos == -1){
+      while (fmap.len <= ll->file){
+        ARR_PUSH(uintptr_t, fmap, 0);
       }
+
+      free((void*)fmap.data[ll->file]);
+      fmap.data[ll->file] = (uintptr_t)ll->pth;
+      free(ll);
+    }else{
+      if (ll->file < 0 || ll->file >= fmap.len ||
+          !fmap.data[ll->file] || !node){
+        free(ll);
+        continue;
+      }
+
+      ll->pth = strdup((char*)fmap.data[ll->file]);
+      ((instr_t*)node->data)->loc = ll;
+      node = node->next;
     }
+  }
+
+  for (int i = 0; i < fmap.len; i++){
+    free((void*)fmap.data[i]);
   }
   free(fmap.data);
 }
@@ -1306,20 +1320,21 @@ void to_str_(int vart, void* u, str_t* s, int depth){
     return;
   }else if (vart <= VART_F64){
     char cs[64];
-         if (vart == VART_F64) snprintf(cs,64,"%f",  *((double*)u));
-    else if (vart == VART_F32) snprintf(cs,64,"%f",  *((float*)u));
-    else if (vart == VART_I64) snprintf(cs,64,"%" PRId64,*(( int64_t*)u));
-    else if (vart == VART_U64) snprintf(cs,64,"%" PRIu64,*((uint64_t*)u));
-    else if (vart == VART_I32) snprintf(cs,64,"%" PRId32,  *(( int32_t*)u));
-    else if (vart == VART_U32) snprintf(cs,64,"%" PRIu32,  *((uint32_t*)u));
-    else if (vart == VART_I16) snprintf(cs,64,"%" PRId16,  *(( int16_t*)u));
-    else if (vart == VART_U16) snprintf(cs,64,"%" PRIu16,  *((uint16_t*)u));
-    else if (vart == VART_I08) snprintf(cs,64,"%" PRId8,  *((  int8_t*)u));
-    else if (vart == VART_U08) snprintf(cs,64,"%" PRIu8,  *(( uint8_t*)u));
+    if (vart == VART_F64) { double x; memcpy(&x,u,sizeof(x)); snprintf(cs,64,"%f",x); }
+    else if (vart == VART_F32) { float x; memcpy(&x,u,sizeof(x)); snprintf(cs,64,"%f",x); }
+    else if (vart == VART_I64) { int64_t x; memcpy(&x,u,sizeof(x)); snprintf(cs,64,"%" PRId64,x); }
+    else if (vart == VART_U64) { uint64_t x; memcpy(&x,u,sizeof(x)); snprintf(cs,64,"%" PRIu64,x); }
+    else if (vart == VART_I32) { int32_t x; memcpy(&x,u,sizeof(x)); snprintf(cs,64,"%" PRId32,x); }
+    else if (vart == VART_U32) { uint32_t x; memcpy(&x,u,sizeof(x)); snprintf(cs,64,"%" PRIu32,x); }
+    else if (vart == VART_I16) { int16_t x; memcpy(&x,u,sizeof(x)); snprintf(cs,64,"%" PRId16,x); }
+    else if (vart == VART_U16) { uint16_t x; memcpy(&x,u,sizeof(x)); snprintf(cs,64,"%" PRIu16,x); }
+    else if (vart == VART_I08) { int8_t x; memcpy(&x,u,sizeof(x)); snprintf(cs,64,"%" PRId8,x); }
+    else if (vart == VART_U08) { uint8_t x; memcpy(&x,u,sizeof(x)); snprintf(cs,64,"%" PRIu8,x); }
     str_add(s,cs);
     return;
   }else if (vart == VART_STR){
-    stn_t* q = (*((stn_t**)u));
+    stn_t* q;
+    memcpy(&q, u, sizeof(q));
     if (!q) goto null_case;
     str_add(s,q->data);
     return;
@@ -1730,15 +1745,24 @@ uint64_t get_val_int(term_t* a){
     return v->u.u64;
   }else if (a->mode == TERM_ADDR){
     int n;
-    void* addr = get_addr(a,&n);
-    if (n > 4){
-      return *((uint64_t*)addr);
-    }else if (n > 2){
-      return *((uint32_t*)addr);
-    }else if (n > 1){
-      return *((uint16_t*)addr);
+    void* addr = get_addr(a, &n);
+    if (n >= 8){
+      uint64_t value;
+      memcpy(&value, addr, sizeof(value));
+      return value;
+    }else if (n >= 4){
+      uint32_t value;
+      memcpy(&value, addr, sizeof(value));
+      return value;
+    }else if (n >= 2){
+      uint16_t value;
+      memcpy(&value, addr, sizeof(value));
+      return value;
+    }else{
+      uint8_t value;
+      memcpy(&value, addr, sizeof(value));
+      return value;
     }
-    return *((uint8_t*)addr);
   }
   return a->u.u;
 }
@@ -1748,8 +1772,12 @@ double get_val_f32(term_t* a){
     var_t* v = find_var(&(a->u.str));
     return v->u.f32;
   }else if (a->mode == TERM_ADDR){
-    
-    return *((float*)get_addr(a,NULL));
+    int n;
+    void* addr = get_addr(a, &n);
+    if (n < sizeof(float)) return 0;
+    float value;
+    memcpy(&value, addr, sizeof(value));
+    return value;
   }
   return a->u.f;
 }
@@ -1759,7 +1787,12 @@ double get_val_f64(term_t* a){
     var_t* v = find_var(&(a->u.str));
     return v->u.f64;
   }else if (a->mode == TERM_ADDR){
-    return *((double*)get_addr(a,NULL));
+    int n;
+    void* addr = get_addr(a, &n);
+    if (n < sizeof(double)) return 0;
+    double value;
+    memcpy(&value, addr, sizeof(value));
+    return value;
   }
   return a->u.f;
 }
@@ -1855,7 +1888,9 @@ stn_t* get_val_stn(term_t* a){
     var_t* v = find_var(&(a->u.str));
     return stn_copy(v->u.str);
   }else if (a->mode == TERM_ADDR){
-    stn_t* s = *((stn_t**)get_addr(a,NULL));
+    stn_t* s;
+    void* addr = get_addr(a, NULL);
+    memcpy(&s, addr, sizeof(s));
     return s;
   }else{
     UNIMPL;
@@ -2591,8 +2626,10 @@ void cast(term_t* a, term_t* b){
           v->u.u64 = mu;
         }else if (mi){
           v->u.i64 = mi;
+        }else if (d < 0){
+          v->u.i64 = (int64_t)d;
         }else{
-          v->u.u64 = d;
+          v->u.u64 = (uint64_t)d;
         }
       }else if (b->mode == TERM_STRL){
         v->u.u64 = atoll(b->u.str.data);
@@ -3599,6 +3636,7 @@ void free_instrs(list_t* instrs){
       free_opran(ins->c);
     }
     if (ins->loc){
+      free(ins->loc->pth);
       free(ins->loc);
     }
     free(ins);
@@ -3608,17 +3646,31 @@ void free_instrs(list_t* instrs){
   memset(instrs,0,sizeof(list_t));
 }
 
+void free_layout(lost_t* layout){
+  list_node_t* it = layout->fields.head;
+  while (it){
+    list_node_t* next = it->next;
+    lofd_t* l = (lofd_t*)it->data;
+    free(l->name.data);
+    free_type(l->type);
+    free(l);
+    free(it);
+    it = next;
+  }
+  free(layout);
+}
+
 void free_layouts(map_t* m){
   for (int k = 0; k < NUM_MAP_SLOTS; k++){
-    for (int i = 0; i < m->slots[k].len;i++){
-      pair_t p = m->slots[k].data[i];
-      lost_t* layout = (lost_t*)p.val;
+    for (int i = 0; i < m->slots[k].len; i++){
+      lost_t* layout = (lost_t*)m->slots[k].data[i].val;
       list_node_t* it = layout->fields.head;
-      while(it){
+      while (it){
         list_node_t* next = it->next;
-        lofd_t* l = (lofd_t*)(it->data);
-        free(l->name.data);
-        free_type(l->type);
+        lofd_t* field = (lofd_t*)it->data;
+        free(field->name.data);
+        free_type(field->type);
+        free(field);
         free(it);
         it = next;
       }
