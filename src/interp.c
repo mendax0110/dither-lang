@@ -2106,7 +2106,8 @@ void gc_mark_tup(tup_t* o){
     type_t* t = (type_t*)(p->data);
 
     if (t->mode == TYPM_SIMP || t->mode == TYPM_CONT){
-      obj_t* ptr =  *((obj_t**)(o->data+n));
+      obj_t* ptr;
+      memcpy(&ptr, o->data+n, sizeof(ptr));
       gc_mark(ptr);
     }
     p = p->next;

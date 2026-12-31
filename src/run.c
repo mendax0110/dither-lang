@@ -126,7 +126,8 @@ int main(int argc, char** argv){
     }else{
       execute(&instrs);
     }
-
+    global_exit();
+    free_instrs(&instrs);
   }else{
     int npth = strlen(pth_tcp);
     char* host = strdup(pth_tcp);
