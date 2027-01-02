@@ -19,6 +19,7 @@ SAN_PATTERN='ERROR: AddressSanitizer|runtime error:|LeakSanitizer'
 
 # CLI tmp dir (index.js uses /tmp/dither on Unix)
 TMPT="/tmp/dither"
+
 # VM loads std libs from the repo tree (built by std_all)
 export DITHER_ROOT="$ROOT"
 
@@ -84,14 +85,12 @@ else
   fi
 fi
 
-if [[ "$(uname -s)" == "Linux" ]]; then
-  export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=1}"
-else
-  export ASAN_OPTIONS="${ASAN_OPTIONS:-halt_on_error=1}"
-fi
+# Enable ASan, UBSan and leak detection on both macOS and Linux.
+export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=1}"
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-halt_on_error=1:print_stacktrace=1}"
 
-if [[ "${RUNNER_OS:-}" == "Linux" ]]; then
+# Linux CI may need a virtual display.
+if [[ "$(uname -s)" == "Linux" ]]; then
   if command -v xvfb-run >/dev/null 2>&1; then
     RUNNER=(xvfb-run -a)
   else
@@ -155,6 +154,7 @@ if [[ "${RUN_EXAMPLES:-1}" == "1" ]]; then
   log "compiling + running examples under sanitizers (timeout ${TIMEOUT_SECS}s)"
   failed=0
   count=0
+
   for f in examples/*.dh; do
     [[ -e "$f" ]] || continue
     base_file="$(basename "$f")"
@@ -163,6 +163,7 @@ if [[ "${RUN_EXAMPLES:-1}" == "1" ]]; then
     for s in $SKIP_COMMON; do
       [[ "$base_file" == "$s" ]] && skip=1
     done
+
     if [[ "$skip" -eq 1 ]]; then
       log "SKIP known CI issue: $f"
       continue
@@ -187,7 +188,10 @@ if [[ "${RUN_EXAMPLES:-1}" == "1" ]]; then
     rc=$?
     set -e
 
-    check_stderr "$TMP_DIR/stderr.log" || { failed=$((failed + 1)); continue; }
+    check_stderr "$TMP_DIR/stderr.log" || {
+      failed=$((failed + 1))
+      continue
+    }
 
     if [[ "$rc" -eq 124 || "$rc" -eq 137 || "$rc" -eq 141 || "$rc" -eq 143 ]]; then
       log "TIMEOUT (treated as pass): $f"
@@ -196,7 +200,9 @@ if [[ "${RUN_EXAMPLES:-1}" == "1" ]]; then
       failed=$((failed + 1))
     fi
   done
+
   log "ran $count example(s), $failed failure(s)"
+
   if [[ "$failed" -ne 0 ]]; then
     exit 1
   fi

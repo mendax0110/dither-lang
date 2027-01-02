@@ -2212,7 +2212,9 @@ void gc_sweep(){
       printf("SWP %p\n",obj);
 #endif
       if (obj->type->mode == TYPM_SIMP){
-
+        if (obj->type->vart != VART_STR){
+          free(obj->data);
+        }
       }else if (obj->type->mode == TYPM_CONT){
 
         if (obj->type->vart == VART_TUP){
@@ -3487,8 +3489,11 @@ list_node_t* execute_instr(list_node_t* ins_node){
     int c = ((term_t*)(ins->c))->u.u;
 
     var_t* v = var_new_alloc(b,c);
-    
-    free(map_overwrite(frame, &(((term_t*)(ins->a))->u.str), v));
+
+    var_t* old = (var_t*)map_overwrite(frame, &(((term_t*)(ins->a))->u.str), v);
+    if (old){
+      free(old);
+    }
     
     // print_vars();
   }else if (INSIS4("cast")){
