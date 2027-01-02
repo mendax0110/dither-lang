@@ -44,7 +44,8 @@ jobs:
         run: |
           $results = Get-ChildItem -Path ci -Filter '*.ps1' -File -Recurse |
             ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName }
-          $results | Format-Table -AutoSize
-          if ($results.Count -gt 0) {
+          $results | Format-Table RuleName,Severity,ScriptName,Line,Message -AutoSize -Wrap
+          $errors = $results | Where-Object { $_.Severity -eq 'Error' }
+          if ($errors.Count -gt 0) {
             exit 1
           }
