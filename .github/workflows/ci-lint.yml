@@ -42,7 +42,8 @@ jobs:
       - name: Lint PowerShell scripts
         shell: pwsh
         run: |
-          $results = Invoke-ScriptAnalyzer -Path ci -Recurse -Include '*.ps1'
+          $results = Get-ChildItem -Path ci -Filter '*.ps1' -File -Recurse |
+            ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName }
           $results | Format-Table -AutoSize
           if ($results.Count -gt 0) {
             exit 1
