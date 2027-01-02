@@ -83,6 +83,12 @@ jobs:
             libxext-dev \
             xvfb
 
+      - name: Install LLVM Clang for macOS sanitizers
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm
+          echo "CC=$(brew --prefix llvm)/bin/clang" >> "$GITHUB_ENV"
+
       - name: Set up MSVC developer environment
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1

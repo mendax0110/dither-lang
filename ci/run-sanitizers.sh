@@ -10,7 +10,6 @@ LOG_FILE="$LOG_DIR/sanitizers-${RUNNER_OS:-local}.log"
 : > "$LOG_FILE"
 
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dither-sanitizers.XXXXXX")"
-trap 'rm -rf "$TMP_DIR"' EXIT
 
 TIMEOUT_SECS="${TIMEOUT_SECS:-15}"
 CC="${CC:-clang}"
@@ -85,7 +84,7 @@ else
   fi
 fi
 
-# Enable ASan, UBSan and leak detection on both macOS and Linux.
+# Linux and LLVM Clang on macOS provide LeakSanitizer support.
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=1}"
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-halt_on_error=1:print_stacktrace=1}"
 
@@ -120,9 +119,14 @@ run_with_timeout() {
 
 check_stderr() {
   local errfile="$1"
+  local label="${2:-sanitizer-check}"
+  local artifact_log="$LOG_DIR/$label.stderr.log"
+
+  cp "$errfile" "$artifact_log"
   cat "$errfile" >> "$LOG_FILE"
+
   if grep -Eq "$SAN_PATTERN" "$errfile"; then
-    log "sanitizer error detected"
+    log "sanitizer error detected; preserved at $errfile and $artifact_log"
     cat "$errfile" >&2
     return 1
   fi
@@ -184,11 +188,11 @@ if [[ "${RUN_EXAMPLES:-1}" == "1" ]]; then
     rc=0
     set +e
     run_with_timeout "$TIMEOUT_SECS" ${RUNNER[@]+"${RUNNER[@]}"} "$BIN" "$dsm" --map "$TMPT/ir.map" --arg 0 \
-      > /dev/null 2> "$TMP_DIR/stderr.log"
+      > /dev/null 2> "$TMP_DIR/$stem.stderr.log"
     rc=$?
     set -e
 
-    check_stderr "$TMP_DIR/stderr.log" || {
+    check_stderr "$TMP_DIR/$stem.stderr.log" "sanitizer-$stem" || {
       failed=$((failed + 1))
       continue
     }
