@@ -86,6 +86,9 @@ fi
 
 # Linux and LLVM Clang on macOS provide LeakSanitizer support.
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:halt_on_error=1}"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  export LSAN_OPTIONS="${LSAN_OPTIONS:-suppressions=$ROOT/ci/lsan-macos.supp:print_suppressions=1}"
+fi
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-halt_on_error=1:print_stacktrace=1}"
 
 # Linux CI may need a virtual display.

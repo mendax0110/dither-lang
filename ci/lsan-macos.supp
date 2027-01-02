@@ -1,0 +1,18 @@
+# macOS system-runtime allocations retained by CoreAudio's worker threads.
+leak:AudioSession
+leak:CoreAudio
+leak:AudioToolbox
+leak:HALC_
+leak:HALB_
+leak:AVAS_
+
+# ObjC, CoreFoundation, Foundation, and libdispatch runtime allocations.
+leak:AutoreleasePoolPage
+leak:NSProgress
+leak:NSXPCConnection
+leak:__CFTSDGetTable
+leak:_dispatch_
+leak:dispatch_
+leak:mach_msg
+leak:objc_autorelease
+leak:pthread_
