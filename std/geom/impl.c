@@ -794,6 +794,7 @@ void obb_2d_rotcal(int n_points, float* points, float* out){
       out[7] = u2y;
     }
   }
+  free(hull);
 }
 
 

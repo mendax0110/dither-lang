@@ -154,6 +154,7 @@ typedef struct vec_st{
   type_t* type;
   int n;
   uint8_t w;
+  char pad[3];
   char data[];
 } vec_t;
 
@@ -2207,7 +2208,7 @@ void gc_sweep(){
     obj_t* obj = (obj_t*)(n->data);
     mem_node_t* n1 = n->next;
     
-    if (!obj->flag){
+    if (!(obj->flag & 1)){
 #if DBG
       printf("SWP %p\n",obj);
 #endif
@@ -2226,6 +2227,7 @@ void gc_sweep(){
             pair_t* kv = (pair_t*)(it->data);
             free(kv->key);
             free(kv->val);
+            free(kv);
             free(it);
             it = nxt;
           }
@@ -2420,7 +2422,6 @@ var_t* var_new_alloc(type_t* typ,int cnt){
     obj_t* obj = (obj_t*)gc_alloc(sizeof(obj_t));
 
     obj->data = calloc(lost->size,1);
-  
     obj->flag = 0;
     obj->type = b;
 
@@ -3688,6 +3689,20 @@ void free_layouts(map_t* m){
   map_nuke(m);
 }
 
+void free_fun_captures(fun_t* fun){
+  list_node_t* it = fun->captr.head;
+  while (it){
+    list_node_t* next = it->next;
+    pair_t* kv = (pair_t*)(it->data);
+    free(kv->key);
+    free(kv->val);
+    free(kv);
+    free(it);
+    it = next;
+  }
+  list_init(&(fun->captr));
+}
+
 void global_exit(){
   // uint64_t flags;
   // list_t vars;
@@ -3700,6 +3715,19 @@ void global_exit(){
   while (_G->vars.len){
     frame_end();
   }
+
+  mem_node_t* n = _G->objs.head;
+  while (n){
+    obj_t* obj = (obj_t*)(n->data);
+    if (obj->type->mode == TYPM_SIMP && obj->type->vart != VART_STR){
+      free(obj->data);
+      obj->data = NULL;
+    }else if (obj->type->mode == TYPM_CONT && obj->type->vart == VART_FUN){
+      free_fun_captures((fun_t*)obj);
+    }
+    n = n->next;
+  }
+
   gc_sweep();
 
   free_layouts(&(_G->layouts));

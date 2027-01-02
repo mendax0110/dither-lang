@@ -109,6 +109,7 @@ EXPORTED void geom_convex_hull(var_t* ret, gstate_t* _g){
 
   lst_t* lst = copy_list_vecf_unpack(_g,ret->type,out,n_out,2);
   ret->u.lst = lst;
+  free(out);
   free(data);
 }
 
@@ -137,6 +138,7 @@ EXPORTED void geom_poly_resample(var_t* ret, gstate_t* _g){
   lst_t* lst = copy_list_vecf_unpack(_g,ret->type,out,n_out,2);
 
   ret->u.lst = lst;
+  free(out);
   free(data);
 }
 
@@ -150,6 +152,7 @@ EXPORTED void geom_poly_simplify(var_t* ret, gstate_t* _g){
   lst_t* lst = copy_list_vecf_unpack(_g,ret->type,out,n_out,2);
 
   ret->u.lst = lst;
+  free(out);
   free(data);
 }
 

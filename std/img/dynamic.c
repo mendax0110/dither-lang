@@ -173,6 +173,7 @@ EXPORTED void img_find_contours(var_t* ret, gstate_t* _g){
     ((lst_t**)(out->data))[k] = l;
     free(contours[k]);
   }
+  free(contours);
   free(lens);
   ret->u.lst = out;
 }

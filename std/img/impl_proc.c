@@ -219,6 +219,16 @@ void hsv2rgb(float h, float s, float v, float* r, float* g, float* b){
   }
 }
 
+static inline uint8_t img_impl_u8_clamp(float value){
+  if (isnan(value) || value <= 0.0f) return 0;
+  if (value >= 255.0f) return 255;
+  return (uint8_t)value;
+}
+
+#define IMG_ASSIGN_uint8_t(value) img_impl_u8_clamp((value))
+#define IMG_ASSIGN_float(value) (value)
+#define IMG_ASSIGN(dtype1,value) IMG_ASSIGN_##dtype1(value)
+
 #define GENERATE_CONVERTER(dtype0,div0,dtype1,div1)\
   void img_impl_convert_ ## dtype0 ## _ ## dtype1 (\
     void* void_inp, int w, int h, int ic, int flags,\
@@ -255,7 +265,7 @@ void hsv2rgb(float h, float s, float v, float* r, float* g, float* b){
       for (int i = 0; i < h; i++){\
         for (int j = 0; j < w; j++){\
           for (int k = 0; k < occ; k++){\
-            out[(i*w+j)*oc+k] = inp[(i*w+j)*ic+k%icc]*div1/div0;\
+            out[(i*w+j)*oc+k] = IMG_ASSIGN(dtype1, inp[(i*w+j)*ic+k%icc]*div1/div0);\
           }\
         }\
       }\
@@ -263,7 +273,7 @@ void hsv2rgb(float h, float s, float v, float* r, float* g, float* b){
       for (int i = 0; i < h; i++){\
         for (int j = 0; j < w; j++){\
           for (int k = 0; k < occ; k++){\
-            out[(i*w+j)*oc+k] = (div0-inp[(i*w+j)*ic+k%icc])*div1/div0;\
+            out[(i*w+j)*oc+k] = IMG_ASSIGN(dtype1, (div0-inp[(i*w+j)*ic+k%icc])*div1/div0);\
           }\
         }\
       }\
@@ -273,14 +283,14 @@ void hsv2rgb(float h, float s, float v, float* r, float* g, float* b){
           float ir = inp[(i*w+j)*ic+0];\
           float ig = inp[(i*w+j)*ic+1];\
           float ib = inp[(i*w+j)*ic+2];\
-          out[(i*w+j)*oc] = (ir*0.2126 + ig*0.7152 + ib*0.0722)/div0*div1;\
+          out[(i*w+j)*oc] = IMG_ASSIGN(dtype1, (ir*0.2126 + ig*0.7152 + ib*0.0722)/div0*div1);\
         }\
       }\
     }else if ((flags & MASK_COLOR) == COLOR_RGB_BGR){\
       for (int i = 0; i < h; i++){\
         for (int j = 0; j < w; j++){\
           for (int k = 0; k < occ; k++){\
-            out[(i*w+j)*oc+k] = inp[(i*w+j)*ic+icc-1-(k%icc)]*div1/div0;\
+            out[(i*w+j)*oc+k] = IMG_ASSIGN(dtype1, inp[(i*w+j)*ic+icc-1-(k%icc)]*div1/div0);\
           }\
         }\
       }\
@@ -295,9 +305,9 @@ void hsv2rgb(float h, float s, float v, float* r, float* g, float* b){
           float ib = (float)(inp[(i*w+j)*ic+2%icc])/div0;\
           float oh,os,ov;\
           F(ir,ig,ib,&oh,&os,&ov);\
-          out[(i*w+j)*oc+0%occ] = oh*div1;\
-          out[(i*w+j)*oc+1%occ] = os*div1;\
-          out[(i*w+j)*oc+2%occ] = ov*div1;\
+          out[(i*w+j)*oc+0%occ] = IMG_ASSIGN(dtype1, oh*div1);\
+          out[(i*w+j)*oc+1%occ] = IMG_ASSIGN(dtype1, os*div1);\
+          out[(i*w+j)*oc+2%occ] = IMG_ASSIGN(dtype1, ov*div1);\
         }\
       }\
     }else if ((flags & MASK_COLOR) == COLOR_SRGB_LIN || (flags & MASK_COLOR) == COLOR_LIN_SRGB){\
@@ -305,7 +315,7 @@ void hsv2rgb(float h, float s, float v, float* r, float* g, float* b){
       for (int i = 0; i < h; i++){\
         for (int j = 0; j < w; j++){\
           for (int k = 0; k < occ; k++){\
-            out[(i*w+j)*oc+k] = powf((float)(inp[(i*w+j)*ic+k%icc])/div0,gamma)*div1;\
+            out[(i*w+j)*oc+k] = IMG_ASSIGN(dtype1, powf((float)(inp[(i*w+j)*ic+k%icc])/div0,gamma)*div1);\
           }\
         }\
       }\
@@ -321,7 +331,7 @@ void hsv2rgb(float h, float s, float v, float* r, float* g, float* b){
       for (int i = 0; i < h; i++){\
         for (int j = 0; j < w; j++){\
           for (int k = 0; k < occ; k++){\
-            out[(i*w+j)*oc+k] = (out[(i*w+j)*ic+k]*inp[(i*w+j)*ic+icc])*div1/div0/div0;\
+            out[(i*w+j)*oc+k] = IMG_ASSIGN(dtype1, (out[(i*w+j)*ic+k]*inp[(i*w+j)*ic+icc])*div1/div0/div0);\
           }\
         }\
       }\
@@ -1039,6 +1049,10 @@ float** img_impl_find_contours(uint8_t* pix, int w, int h, int* out_n, int** out
       free(out[k]);
     }
   }
+  for (int i = 0; i < nret; i++){
+    free(contours[i].points);
+  }
+  free(contours);
   *out_lens = lens;
   *out_n = k;
   return out;
